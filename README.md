@@ -19,7 +19,7 @@ CLAUDE.md          Agent operating rules
 - In development, Vite (port 5173) proxies `/api` to Express (port 3000).
 - In production a single Node process (Render web service) serves `/api/*` and the built SPA from `client/dist`.
 - `GET /api/health` → `{"status":"ok","commit":"<git sha>"}`. `commit` comes from Render's `RENDER_GIT_COMMIT`, which lets the deploy workflow verify the exact tested commit is live.
-- All dependencies are pinned to exact versions; `package-lock.json` is committed. Node ≥ 22.12 required.
+- All dependencies are pinned to exact versions; `package-lock.json` is committed. Node.js is pinned exactly (`.node-version`, `engines`): 22.23.5.
 
 ## Local setup
 
@@ -37,7 +37,7 @@ npm run dev       # dev: API on :3000, UI on :5173
 ## CI/CD
 
 ### CI (`.github/workflows/ci.yml`, check name `ci`)
-Runs on pull requests to `main` and pushes to `main`: `npm ci` → audit-log verification (`npm run audit:log -- --verify`) → `npm test` → `npm run build` → Gitleaks secret scan (full history; fails on findings). Permissions are read-only. External actions are pinned to full commit SHAs. Gitleaks runs with `--redact` (secret values never appear in logs/reports); PR comments and artifact upload are disabled. `.github/CODEOWNERS` makes the owner the reviewer of security-critical paths; enable "Require review from Code Owners" in branch protection. Make the `ci` check **required** in branch protection.
+Runs on pull requests to `main` and pushes to `main`: `npm ci` → audit-log verification and append-only comparison with the base branch → `npm test` (includes workflow-policy tests) → `npm run build` → Gitleaks (checksum-verified binary, scanner self-test, then a full-history scan that fails on findings). Permissions are read-only. External actions are pinned to full commit SHAs. Gitleaks runs with `--redact` (secret values never appear in logs); no reports, comments or artifacts are produced. `.github/CODEOWNERS` makes the owner the reviewer of security-critical paths; enable "Require review from Code Owners" in branch protection. Make the `ci` check **required** in branch protection.
 
 ### Deploy (`.github/workflows/deploy.yml`)
 Triggered by `workflow_run` when CI **succeeds for a push to `main`**. The job uses the `production` GitHub environment, so required reviewers must approve before it starts. It then:
@@ -49,7 +49,7 @@ Triggered by `workflow_run` when CI **succeeds for a push to `main`**. The job u
 Usage is described in `CLAUDE.md` §5. Verify with `npm run audit:log -- --verify`.
 
 ### Agent rules and review
-See [`CLAUDE.md`](CLAUDE.md) and [`docs/independent-review.md`](docs/independent-review.md) (fresh-context, read-only Claude Code review).
+See [`CLAUDE.md`](CLAUDE.md), [`docs/protection-model.md`](docs/protection-model.md) (what is technically enforced vs. instruction-only, how to verify GitHub settings), [`docs/audit.md`](docs/audit.md) (audit design and limits) and [`docs/independent-review.md`](docs/independent-review.md) (fresh-context, read-only Claude Code review using trusted rules from `main`).
 
 ## One-time GitHub / Render configuration (manual, owner only)
 

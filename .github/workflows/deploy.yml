@@ -33,7 +33,6 @@ jobs:
     env:
       TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
       SERVICE_URL: ${{ vars.RENDER_SERVICE_URL }}
-      GH_TOKEN: ${{ github.token }}
     steps:
       - name: Validate inputs
         run: |
@@ -41,6 +40,8 @@ jobs:
           [[ "$SERVICE_URL" =~ ^https://[A-Za-z0-9.-]+/?$ ]] || { echo "::error::Environment variable RENDER_SERVICE_URL must be an https origin"; exit 1; }
 
       - name: Refuse to deploy a stale commit
+        env:
+          GH_TOKEN: ${{ github.token }} # read-only (contents: read); used only by this step
         run: |
           head=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
           if [ "$head" != "$TESTED_SHA" ]; then
@@ -56,7 +57,8 @@ jobs:
           [ -n "$RENDER_DEPLOY_HOOK" ] || { echo "::error::RENDER_DEPLOY_HOOK secret is not configured"; exit 1; }
           echo "::add-mask::$RENDER_DEPLOY_HOOK"
           # The URL is passed to curl via stdin config so it never appears in argv or logs.
-          # `ref` pins Render to the exact commit that passed CI.
+          # `ref` asks Render to build exactly the commit that passed CI (see
+          # docs/protection-model.md). The next step independently verifies the result.
           sep='?'; [[ "$RENDER_DEPLOY_HOOK" == *\?* ]] && sep='&'
           printf 'url = "%s%sref=%s"\n' "$RENDER_DEPLOY_HOOK" "$sep" "$TESTED_SHA" \
             | curl --config - --silent --show-error --fail --max-time 30 --request POST --output /dev/null
