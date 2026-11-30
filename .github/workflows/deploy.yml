@@ -1,0 +1,78 @@
+name: Deploy
+
+# Runs only after the CI workflow completes for a push to main.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Never run two production deploys at once; never cancel one mid-flight.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: deploy
+    # Only successful CI runs triggered by a push to main (never PRs / forks).
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    # Required reviewers configured on this environment gate the job (human approval).
+    environment:
+      name: production
+      url: ${{ vars.RENDER_SERVICE_URL }}
+    env:
+      TESTED_SHA: ${{ github.event.workflow_run.head_sha }}
+      SERVICE_URL: ${{ vars.RENDER_SERVICE_URL }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Validate inputs
+        run: |
+          [[ "$TESTED_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Invalid commit SHA"; exit 1; }
+          [[ "$SERVICE_URL" =~ ^https://[A-Za-z0-9.-]+/?$ ]] || { echo "::error::Environment variable RENDER_SERVICE_URL must be an https origin"; exit 1; }
+
+      - name: Refuse to deploy a stale commit
+        run: |
+          head=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
+          if [ "$head" != "$TESTED_SHA" ]; then
+            echo "::error::Tested commit $TESTED_SHA is no longer the head of main ($head). Not deploying."
+            exit 1
+          fi
+
+      - name: Trigger Render deploy of the tested commit
+        env:
+          RENDER_DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
+        run: |
+          set +x
+          [ -n "$RENDER_DEPLOY_HOOK" ] || { echo "::error::RENDER_DEPLOY_HOOK secret is not configured"; exit 1; }
+          echo "::add-mask::$RENDER_DEPLOY_HOOK"
+          # The URL is passed to curl via stdin config so it never appears in argv or logs.
+          # `ref` pins Render to the exact commit that passed CI.
+          sep='?'; [[ "$RENDER_DEPLOY_HOOK" == *\?* ]] && sep='&'
+          printf 'url = "%s%sref=%s"\n' "$RENDER_DEPLOY_HOOK" "$sep" "$TESTED_SHA" \
+            | curl --config - --silent --show-error --fail --max-time 30 --request POST --output /dev/null
+          echo "Deploy requested for commit $TESTED_SHA"
+
+      - name: Verify the tested commit is live
+        run: |
+          for i in $(seq 1 40); do
+            body=$(curl --silent --fail --max-time 10 "${SERVICE_URL%/}/api/health" || true)
+            live=$(printf '%s' "$body" | jq -r '.commit // empty' 2>/dev/null || true)
+            if [ "$live" = "$TESTED_SHA" ]; then
+              echo "Deployment verified: $live is live."
+              exit 0
+            fi
+            echo "Attempt $i/40: live commit is '${live:-unavailable}', waiting..."
+            sleep 15
+          done
+          echo "::error::Deployment of $TESTED_SHA was not verified within 10 minutes"
+          exit 1
