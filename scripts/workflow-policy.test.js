@@ -52,6 +52,7 @@ describe('workflow policy', () => {
     expect(ci).toMatch(/sha256sum --check --strict/);
     expect(ci).toMatch(/gitleaks git --redact .*--exit-code 2/);
     expect(ci).toMatch(/Gitleaks self-test/);
+    expect(ci.match(/set -u \+e/g)).toHaveLength(2); // errexit off so exit codes are inspected, not skipped
     expect(ci).not.toMatch(/report-path/);
     expect(ci).not.toMatch(/^\s*gitleaks .*\|\| true/m);
   });

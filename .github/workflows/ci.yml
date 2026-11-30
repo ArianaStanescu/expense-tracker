@@ -100,7 +100,7 @@ jobs:
       # The synthetic secret is generated at runtime, never stored in the repository.
       - name: Gitleaks self-test (must detect a synthetic secret and redact it)
         run: |
-          set -uo pipefail
+          set -u +e # GitHub runs bash with -e; we need to inspect gitleaks' exit code ourselves
           d="$(mktemp -d)"
           key="ghp_$(head -c 512 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 36)"
           echo "::add-mask::$key"
@@ -115,7 +115,7 @@ jobs:
 
       - name: Gitleaks secret scan (full history incl. pull request commits; fails on findings)
         run: |
-          set -uo pipefail
+          set -u +e
           gitleaks git --redact -v --no-banner --exit-code 2 .
           rc=$?
           if [ "$rc" -ne 0 ]; then echo "::error::gitleaks reported findings or an error (exit $rc); values are redacted"; exit 1; fi
