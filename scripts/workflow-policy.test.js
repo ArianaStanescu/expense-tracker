@@ -12,7 +12,10 @@ describe('workflow policy', () => {
   it('pins every external action to a full commit SHA with a version comment', () => {
     for (const [name, text] of Object.entries(workflows)) {
       const uses = text.split('\n').filter((l) => /^\s*-?\s*uses:/.test(l));
-      expect(uses.length, name).toBeGreaterThanOrEqual(0);
+      // deploy.yml deliberately uses no third-party actions; ci.yml must have some, so the
+      // loop below can never pass vacuously for the workflow that matters.
+      if (name === 'ci.yml') expect(uses.length, 'ci.yml must contain pinned actions').toBeGreaterThanOrEqual(2);
+      else expect(uses, `${name} must not introduce unpinned actions`).toEqual([]);
       for (const l of uses) expect(l, `${name}: ${l}`).toMatch(/uses:\s+[\w./-]+@[0-9a-f]{40}\s+# v\d/);
     }
   });
@@ -104,7 +107,7 @@ describe('pinned toolchain', () => {
 describe('protected paths are covered by CODEOWNERS and CLAUDE.md', () => {
   const owners = read('.github/CODEOWNERS');
   const claude = read('CLAUDE.md');
-  const paths = ['/.github/', '/CLAUDE.md', '/audit/', '/scripts/', '/docs/', '/vite.config.js', '/package.json', '/package-lock.json', '/.npmrc', '/.node-version', '/.gitleaks'];
+  const paths = ['/.github/', '/CLAUDE.md', '/audit/', '/scripts/', '/docs/', '/vite.config.js', '/package.json', '/package-lock.json', '/.npmrc', '/.node-version', '/.gitleaks', '/.claude/', '/.env.example'];
   it.each(paths)('%s', (p) => {
     expect(owners).toContain(p);
     expect(claude).toContain(p.replace(/^\//, '').replace(/\/$/, ''));

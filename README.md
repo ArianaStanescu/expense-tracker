@@ -34,10 +34,21 @@ npm start         # run production server on $PORT (default 3000)
 npm run dev       # dev: API on :3000, UI on :5173
 ```
 
+## Milestone 1 harness: the six mandatory requirements
+
+1. **Least privilege** — read-only workflow permissions, one-step-scoped token, repo-scoped App.
+2. **Protected branch** — PRs required, required check `ci` (strict), no force push, no admin bypass.
+3. **Human gate** — `production` environment with a named reviewer; deploy only from `main` after CI.
+4. **Pinned dependencies** — exact npm versions + lockfile, Actions pinned to commit SHAs, checksum-pinned Gitleaks, exact Node.js version.
+5. **Secrets handling** — Gitleaks scan with redaction, deploy hook only as a masked environment secret.
+6. **Audit log** — hash-chained, append-only-checked in CI.
+
+[`docs/protection-model.md`](docs/protection-model.md) maps each requirement to its controls and states, honestly, which are technically enforced, which are instruction-only, and which are still unverified.
+
 ## CI/CD
 
 ### CI (`.github/workflows/ci.yml`, check name `ci`)
-Runs on pull requests to `main` and pushes to `main`: `npm ci` → audit-log verification and append-only comparison with the base branch → `npm test` (includes workflow-policy tests) → `npm run build` → Gitleaks (checksum-verified binary, scanner self-test, then a full-history scan that fails on findings). Permissions are read-only. External actions are pinned to full commit SHAs. Gitleaks runs with `--redact` (secret values never appear in logs); no reports, comments or artifacts are produced. `.github/CODEOWNERS` makes the owner the reviewer of security-critical paths; enable "Require review from Code Owners" in branch protection. Make the `ci` check **required** in branch protection.
+Runs on pull requests to `main` and pushes to `main`: `npm ci` → audit-log verification and append-only comparison with the base branch → `npm test` (includes workflow-policy tests) → `npm run build` → Gitleaks (checksum-verified binary, scanner self-test, then a full-history scan that fails on findings). Permissions are read-only. External actions are pinned to full commit SHAs. Gitleaks runs with `--redact` (secret values never appear in logs); no reports, comments or artifacts are produced. `.github/CODEOWNERS` lists ownership of security-critical paths but is currently **advisory** (code-owner approval is not required). Make the `ci` check **required** in branch protection.
 
 ### Deploy (`.github/workflows/deploy.yml`)
 Triggered by `workflow_run` when CI **succeeds for a push to `main`**. The job uses the `production` GitHub environment, so required reviewers must approve before it starts. It then:

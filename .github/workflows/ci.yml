@@ -67,9 +67,9 @@ jobs:
         run: |
           set -euo pipefail
           changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- \
-            .github CLAUDE.md audit scripts docs vite.config.js package.json package-lock.json .npmrc .node-version .gitleaksignore .gitleaks.toml || true)"
+            .github .claude .env.example CLAUDE.md audit scripts docs vite.config.js package.json package-lock.json .npmrc .node-version .gitleaksignore .gitleaks.toml || true)"
           if [ -n "$changed" ]; then
-            echo "::warning::This PR changes security-critical paths; owner (CODEOWNERS) review is required."
+            echo "::warning::This PR changes security-critical paths; human owner review is expected before merge."
             { echo "### Security-critical paths changed"; echo; echo "$changed" | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"
           fi
 

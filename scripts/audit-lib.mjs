@@ -82,22 +82,32 @@ export function buildEntry(input, prevHash, now = new Date()) {
   return entry;
 }
 
-// Single-writer protection: an exclusive lock file serialises concurrent appends.
-// A lock older than LOCK_STALE_MS is treated as abandoned and reported, not silently removed.
-function withLock(file, fn) {
+// Writers are serialised with an exclusive lock file. A writer that finds a fresh lock waits
+// (up to lockTimeoutMs) for it to be released, so genuinely concurrent processes all succeed.
+// A lock older than LOCK_STALE_MS is treated as abandoned and reported, never silently removed.
+function withLock(file, fn, lockTimeoutMs) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const lock = `${file}.lock`;
+  const deadline = Date.now() + lockTimeoutMs;
   let fd;
-  try {
-    fd = fs.openSync(lock, 'wx');
-  } catch (err) {
-    if (err.code !== 'EEXIST') throw err;
-    const age = Date.now() - fs.statSync(lock).mtimeMs;
-    throw new Error(
-      age > LOCK_STALE_MS
-        ? `stale audit lock (${lock}); verify no other writer is running, then delete it`
-        : `audit log is locked by another writer (${lock})`,
-    );
+  for (;;) {
+    try {
+      fd = fs.openSync(lock, 'wx');
+      break;
+    } catch (err) {
+      if (err.code !== 'EEXIST') throw err;
+      let age = 0;
+      try {
+        age = Date.now() - fs.statSync(lock).mtimeMs;
+      } catch {
+        continue; // lock vanished between open and stat: retry immediately
+      }
+      if (age > LOCK_STALE_MS) {
+        throw new Error(`stale audit lock (${lock}); verify no other writer is running, then delete it`);
+      }
+      if (Date.now() >= deadline) throw new Error(`audit log is locked by another writer (${lock})`);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+    }
   }
   try {
     return fn();
@@ -107,14 +117,16 @@ function withLock(file, fn) {
   }
 }
 
-export function appendEntry(file, input, now = new Date()) {
+// `now` is injectable for tests; by default the recording time is taken INSIDE the lock so
+// concurrent writers can never record timestamps out of order.
+export function appendEntry(file, input, now, { lockTimeoutMs = 5000 } = {}) {
   return withLock(file, () => {
     const entries = readEntries(file);
     const prev = entries.length ? hashEntry(entries[entries.length - 1]) : GENESIS;
-    const entry = buildEntry(input, prev, now);
+    const entry = buildEntry(input, prev, now ?? new Date());
     fs.appendFileSync(file, JSON.stringify(entry) + '\n');
     return entry;
-  });
+  }, lockTimeoutMs);
 }
 
 // Structural validation: fields, UTC timestamps, outcome enum, hash chain, ordering.

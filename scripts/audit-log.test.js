@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import {
   appendEntry, verifyLog, verifyText, compareWithBase, loadBaseLog, hashEntry, GENESIS,
 } from './audit-lib.mjs';
@@ -92,20 +92,27 @@ describe('append + verify', () => {
   it('serialises writers with a lock and never leaves it behind', () => {
     const f = tmp();
     fs.writeFileSync(`${f}.lock`, '');
-    expect(() => appendEntry(f, input)).toThrow(/locked/);
+    expect(() => appendEntry(f, input, undefined, { lockTimeoutMs: 50 })).toThrow(/locked/);
     fs.rmSync(`${f}.lock`);
     appendEntry(f, input);
     expect(fs.existsSync(`${f}.lock`)).toBe(false);
   });
 
-  it('keeps the chain valid under concurrent writer processes', () => {
+  it('keeps the chain valid under genuinely concurrent writer processes', async () => {
     const f = tmp();
-    const run = () => spawnSync('node', [CLI, '--file', f, '--agent', 'a', '--role', 'r', '--action', 'x', '--ticket', 'T', '--outcome', 'success']);
-    const results = Array.from({ length: 6 }, run);
-    expect(results.every((r) => r.status === 0)).toBe(true);
+    const N = 8;
+    const args = ['--file', f, '--agent', 'a', '--role', 'r', '--action', 'x', '--ticket', 'T', '--outcome', 'success'];
+    // All children are spawned before any is awaited, so they overlap in time.
+    const children = Array.from({ length: N }, () => new Promise((resolve) => {
+      const c = spawn('node', [CLI, ...args], { stdio: 'ignore' });
+      c.on('close', (code) => resolve(code));
+    }));
+    const codes = await Promise.all(children);
+    expect(codes).toEqual(Array(N).fill(0));
     expect(verifyLog(f)).toEqual([]);
-    expect(rd(f).trim().split('\n')).toHaveLength(6);
-  });
+    expect(rd(f).trim().split('\n')).toHaveLength(N);
+    expect(fs.existsSync(`${f}.lock`)).toBe(false);
+  }, 30_000);
 });
 
 describe('CLI', () => {

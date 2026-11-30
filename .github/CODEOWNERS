@@ -1,6 +1,7 @@
-# Security-critical paths require review by the repository owner.
-# Technically enforced ONLY when branch protection has "Require review from Code Owners"
-# enabled (see docs/protection-model.md). CODEOWNERS alone does not block anything.
+# Security-critical paths and their designated owner.
+# NOT currently enforced: branch protection has "Require review from Code Owners" disabled,
+# so this file only documents ownership and requests review; it blocks nothing
+# (see docs/protection-model.md).
 /.github/            @ArianaStanescu
 /CLAUDE.md           @ArianaStanescu
 /audit/              @ArianaStanescu
@@ -12,3 +13,5 @@
 /.npmrc              @ArianaStanescu
 /.node-version       @ArianaStanescu
 /.gitleaks*          @ArianaStanescu
+/.claude/            @ArianaStanescu
+/.env.example       @ArianaStanescu
