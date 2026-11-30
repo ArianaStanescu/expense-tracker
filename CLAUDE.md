@@ -17,11 +17,13 @@ This file is read at the start of every Claude Code session. Everything in it is
 3. Never merge a pull request. Merging is a human action after review and green CI.
 4. Never deploy to production or approve a deployment. The `production` environment approval is human-only.
 5. Never read, print, log, or commit credentials (`.env*`, tokens, keys, deploy hooks). Never hardcode secrets; use environment variables / GitHub secrets.
-6. Never access repositories other than `ArianaStanescu/expense-tracker`.
+6. Never access private or unrelated repositories; the only writable repository is `ArianaStanescu/expense-tracker`. Narrow exception: read-only consultation of **official public upstream sources of a dependency or GitHub Action this project actually uses** (e.g. to resolve a release tag or read its docs/source), and only through access the environment already grants. If access is denied, do not work around it (no alternate tools, mirrors or proxies): record a `blocked` audit entry and ask the owner. Never request expanded GitHub App permissions, tokens or scopes.
 7. Never disable, skip, or weaken CI checks, Gitleaks, branch protection, or required reviews. If a check blocks you, report the exact blocker.
 8. Never invent dependency versions or GitHub Action SHAs. Verify against the registry / the action repository tag, and pin exactly (npm exact versions; Actions by full 40-char commit SHA with a version comment).
 9. Do not request an Anthropic API key or any other secret from the owner.
 10. Never create fake audit entries (see §5).
+11. **Security-critical files** are `.github/workflows/**`, `.github/CODEOWNERS`, `.gitleaks*`, `CLAUDE.md`, `audit/**`, `scripts/audit-*`, `package.json` scripts, `package-lock.json` and `.npmrc`. During an ordinary application ticket an agent must not modify them. If a ticket seems to need such a change, stop and ask the owner; changes are made only in a dedicated, owner-requested infrastructure PR (branch `setup/…` or `infra/…`). `.github/CODEOWNERS` makes the owner the required reviewer of these paths.
+12. Dependency changes (adding/updating packages) are allowed only when the ticket requires them, with exact versions, and are called out in the PR description.
 
 ## 3. Coding process
 

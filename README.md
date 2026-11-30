@@ -37,7 +37,7 @@ npm run dev       # dev: API on :3000, UI on :5173
 ## CI/CD
 
 ### CI (`.github/workflows/ci.yml`, check name `ci`)
-Runs on pull requests to `main` and pushes to `main`: `npm ci` → `npm test` → `npm run build` → Gitleaks secret scan (full history; fails on findings). Permissions are read-only. External actions are pinned to full commit SHAs. Make the `ci` check **required** in branch protection.
+Runs on pull requests to `main` and pushes to `main`: `npm ci` → audit-log verification (`npm run audit:log -- --verify`) → `npm test` → `npm run build` → Gitleaks secret scan (full history; fails on findings). Permissions are read-only. External actions are pinned to full commit SHAs. Make the `ci` check **required** in branch protection.
 
 ### Deploy (`.github/workflows/deploy.yml`)
 Triggered by `workflow_run` when CI **succeeds for a push to `main`**. The job uses the `production` GitHub environment, so required reviewers must approve before it starts. It then:

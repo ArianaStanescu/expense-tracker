@@ -25,7 +25,7 @@ jobs:
       pull-requests: read # needed by gitleaks-action to list PR commits
     steps:
       - name: Checkout (full history for secret scanning)
-        uses: actions/checkout@__CHECKOUT_SHA_PENDING_VERIFICATION__ # vX.Y.Z
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
@@ -39,6 +39,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Verify audit log integrity
+        run: npm run audit:log -- --verify
+
       - name: Test
         run: npm test
 
@@ -49,3 +52,10 @@ jobs:
         uses: gitleaks/gitleaks-action@ff98106e4c7b2bc287b24eaf42907196329070c7 # v2.3.9
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # The action runs gitleaks with --redact (secret values never reach logs or
+          # the SARIF report) and exits non-zero when a leak is found. It scans the
+          # PR's commits on pull_request events and the pushed commits on push events.
+          # Review comments need write access we do not grant; upload of the report
+          # artifact is unnecessary and disabled to limit places findings are stored.
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"

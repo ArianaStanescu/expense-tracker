@@ -1,0 +1,9 @@
+# Security-critical paths require review by the repository owner.
+# Pair with branch protection "Require review from Code Owners".
+/.github/            @ArianaStanescu
+/CLAUDE.md           @ArianaStanescu
+/audit/              @ArianaStanescu
+/scripts/audit-*     @ArianaStanescu
+/package.json        @ArianaStanescu
+/package-lock.json   @ArianaStanescu
+/.npmrc              @ArianaStanescu
