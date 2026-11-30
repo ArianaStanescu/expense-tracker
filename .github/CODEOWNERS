@@ -1,0 +1,17 @@
+# Security-critical paths and their designated owner.
+# NOT currently enforced: branch protection has "Require review from Code Owners" disabled,
+# so this file only documents ownership and requests review; it blocks nothing
+# (see docs/protection-model.md).
+/.github/            @ArianaStanescu
+/CLAUDE.md           @ArianaStanescu
+/audit/              @ArianaStanescu
+/scripts/            @ArianaStanescu
+/docs/               @ArianaStanescu
+/vite.config.js      @ArianaStanescu
+/package.json        @ArianaStanescu
+/package-lock.json   @ArianaStanescu
+/.npmrc              @ArianaStanescu
+/.node-version       @ArianaStanescu
+/.gitleaks*          @ArianaStanescu
+/.claude/            @ArianaStanescu
+/.env.example       @ArianaStanescu

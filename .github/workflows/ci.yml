@@ -1,0 +1,121 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Least privilege: read-only by default; no job needs write access.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The job id AND name are both `ci`: this is the stable required status check.
+  ci:
+    name: ci
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    env:
+      # Pull request: the base branch tip. Push: the previous tip of the branch.
+      BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+    steps:
+      - name: Checkout (full history for secret scanning and audit comparison)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node.js (exact version from .node-version)
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Verify audit log integrity
+        run: npm run audit:log -- --verify
+
+      - name: Verify audit log is append-only relative to the trusted base
+        run: |
+          set -euo pipefail
+          t="$(mktemp -d)"
+          # Prefer the comparison scripts from the trusted base commit so a PR cannot
+          # weaken them in the same change. On initial setup the base has none.
+          if git cat-file -e "$BASE_SHA:scripts/audit-lib.mjs" 2>/dev/null \
+             && git cat-file -e "$BASE_SHA:scripts/audit-compare.mjs" 2>/dev/null; then
+            git show "$BASE_SHA:scripts/audit-lib.mjs" > "$t/audit-lib.mjs"
+            git show "$BASE_SHA:scripts/audit-compare.mjs" > "$t/audit-compare.mjs"
+            echo "Using audit scripts from the trusted base commit"
+            node "$t/audit-compare.mjs" --base-sha "$BASE_SHA"
+          else
+            echo "Base commit has no audit scripts (initial setup): using this branch's scripts"
+            node scripts/audit-compare.mjs --base-sha "$BASE_SHA"
+          fi
+
+      - name: Report changes to security-critical paths
+        if: github.event_name == 'pull_request'
+        run: |
+          set -euo pipefail
+          changed="$(git diff --name-only "$BASE_SHA...$HEAD_SHA" -- \
+            .github .claude .env.example CLAUDE.md audit scripts docs vite.config.js package.json package-lock.json .npmrc .node-version .gitleaksignore .gitleaks.toml || true)"
+          if [ -n "$changed" ]; then
+            echo "::warning::This PR changes security-critical paths; human owner review is expected before merge."
+            { echo "### Security-critical paths changed"; echo; echo "$changed" | sed 's/^/- /'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Test
+        run: npm test
+
+      - name: Build frontend
+        run: npm run build
+
+      # Gitleaks is installed directly (no third-party action, no licence key) from a
+      # pinned release whose SHA-256 is verified before the binary is used.
+      - name: Install gitleaks (checksum-verified)
+        env:
+          GITLEAKS_VERSION: 8.24.3
+          GITLEAKS_SHA256: 9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c # gitleaks_8.24.3_linux_x64.tar.gz
+        run: |
+          set -euo pipefail
+          f="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            --output "$RUNNER_TEMP/$f" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$f"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/$f" | sha256sum --check --strict -
+          mkdir -p "$RUNNER_TEMP/gitleaks-bin"
+          tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP/gitleaks-bin" gitleaks
+          echo "$RUNNER_TEMP/gitleaks-bin" >> "$GITHUB_PATH"
+
+      # Proves on every run that the scanner fails on a secret and redacts it in output.
+      # The synthetic secret is generated at runtime, never stored in the repository.
+      - name: Gitleaks self-test (must detect a synthetic secret and redact it)
+        run: |
+          set -u +e # GitHub runs bash with -e; we need to inspect gitleaks' exit code ourselves
+          d="$(mktemp -d)"
+          key="ghp_$(head -c 512 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 36)"
+          echo "::add-mask::$key"
+          git -C "$d" init -q
+          printf 'token = "%s"\n' "$key" > "$d/leak.txt"
+          git -C "$d" add leak.txt
+          git -C "$d" -c user.name=selftest -c user.email=selftest@example.invalid commit -q -m selftest
+          out="$(gitleaks git --redact -v --no-banner --exit-code 2 "$d" 2>&1)"; rc=$?
+          if [ "$rc" -ne 2 ]; then echo "::error::gitleaks self-test: expected exit code 2 for a leak, got $rc"; exit 1; fi
+          if printf '%s' "$out" | grep -qF "$key"; then echo "::error::gitleaks output contained the unredacted secret"; exit 1; fi
+          echo "Self-test passed: leak detected (exit 2) and secret redacted"
+
+      - name: Gitleaks secret scan (full history incl. pull request commits; fails on findings)
+        run: |
+          set -u +e
+          gitleaks git --redact -v --no-banner --exit-code 2 .
+          rc=$?
+          if [ "$rc" -ne 0 ]; then echo "::error::gitleaks reported findings or an error (exit $rc); values are redacted"; exit 1; fi

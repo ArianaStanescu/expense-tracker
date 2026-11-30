@@ -1,0 +1,40 @@
+{
+  "name": "expense-tracker",
+  "version": "0.1.0",
+  "description": "AI-driven Software Factory - SSDLC Project UPT 2026/2027",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "22.23.5"
+  },
+  "scripts": {
+    "dev": "concurrently -k -n server,client \"npm:dev:server\" \"npm:dev:client\"",
+    "dev:server": "node --watch server/index.js",
+    "dev:client": "vite",
+    "test": "vitest run",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "audit:log": "node scripts/audit-log.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ArianaStanescu/expense-tracker.git"
+  },
+  "license": "UNLICENSED",
+  "bugs": {
+    "url": "https://github.com/ArianaStanescu/expense-tracker/issues"
+  },
+  "homepage": "https://github.com/ArianaStanescu/expense-tracker#readme",
+  "dependencies": {
+    "express": "5.3.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "6.3.0",
+    "concurrently": "10.0.7",
+    "supertest": "7.3.2",
+    "vite": "8.4.0",
+    "vitest": "5.1.2"
+  }
+}
