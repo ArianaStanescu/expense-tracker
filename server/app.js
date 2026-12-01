@@ -1,6 +1,7 @@
 import express from 'express';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createExpensesRouter } from './expenses.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const clientDist = path.resolve(here, '..', 'client', 'dist');
@@ -18,6 +19,8 @@ export function createApp({ staticDir = null } = {}) {
       commit: process.env.RENDER_GIT_COMMIT || 'unknown',
     });
   });
+
+  app.use('/api/expenses', createExpensesRouter());
 
   if (staticDir) {
     app.use(express.static(staticDir));
